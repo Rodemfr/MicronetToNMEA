@@ -342,11 +342,18 @@ void RfDriver::RestartReception()
 
 void RfDriver::Transmit(MicronetMessageFifo *txMessageFifo)
 {
+    int nbMessages = txMessageFifo->GetNbMessages();
+
     MicronetMessage_t *txMessage;
     while ((txMessage = txMessageFifo->Peek()) != nullptr)
     {
         Transmit(txMessage);
         txMessageFifo->DeleteMessage();
+    }
+
+    if (nbMessages > 0)
+    {
+        printf("TX : %d msgs\r\n", nbMessages);
     }
 }
 
@@ -409,7 +416,7 @@ void RfDriver::ScheduleTransmit()
         // Check that we are not already late for this transmit
         uint32_t now  = static_cast<uint32_t>(esp_timer_get_time());
         transmitDelay = transmitList[transmitIndex].startTime_us - now - txProgDelay_us;
-        if (transmitDelay > 60000000)
+        if (transmitDelay > 60000000UL)
         {
             // transmitDelay is more than 1 minute away, this is invalid
             transmitList[transmitIndex].action = MICRONET_ACTION_RF_NO_ACTION;
@@ -508,15 +515,12 @@ void RfDriver::TransmitCallback()
         return;
     }
 
-    // Depending on the HW, timer may not be able to reach delay of more than
-    // about 50ms. in that case we reprogram it until we reach the specified amount of time
-    int32_t triggerDelay_us = static_cast<uint32_t>(esp_timer_get_time()) - transmitList[nextTransmitIndex].startTime_us;
-    if (triggerDelay_us < -txProgDelay_us - 200)
-    {
-        // If we are more than 200us early, we reprogram the timer to reach the target time
-        ScheduleTransmit();
-        return;
-    }
+    // int32_t triggerDelay_us = transmitList[nextTransmitIndex].startTime_us - static_cast<uint32_t>(esp_timer_get_time());
+    // if (triggerDelay_us < txProgDelay_us + 100)
+    // {
+    //     ScheduleTransmit();
+    //     return;
+    // }
 
     if (transmitList[nextTransmitIndex].action == MICRONET_ACTION_RF_LOW_POWER)
     {
@@ -653,5 +657,17 @@ void RfDriver::PrintTxTimerStats()
         uint32_t avgDelay = txTimerDelayAcc_us / txTimerDelayCout;
         printf("Tx timer delay stats: prog=%ld us, min=%ld us, max=%ld us, avg=%ld us, count=%ld\r\n", txProgDelay_us, txTimerDelayMin_us,
                txTimerDelayMax_us, avgDelay, txTimerDelayCout);
+        int32_t  nextIndex = nextTransmitIndex;
+        uint32_t now       = static_cast<uint32_t>(esp_timer_get_time());
+        printf("NI: %ld", nextIndex);
+        if (nextIndex >= 0)
+        {
+            int32_t delta_us = transmitList[nextIndex].startTime_us - now;
+            printf(" (%ld)\r\n", delta_us);
+        }
+        else
+        {
+            printf(" (-1)\r\n");
+        }
     }
 }

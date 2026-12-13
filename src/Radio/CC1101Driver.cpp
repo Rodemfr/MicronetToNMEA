@@ -218,6 +218,7 @@ CC1101Driver::CC1101Driver()
     busConfig.sclk_io_num = SCK_PIN;
     busConfig.quadwp_io_num = -1;
     busConfig.quadhd_io_num = -1;
+    busConfig.max_transfer_sz = 96;
     ESP_ERROR_CHECK(spi_bus_initialize(CC1101_SPI_HOST, &busConfig, SPI_DMA_DISABLED));
 
     spi_device_interface_config_t deviceConfig = {};
@@ -316,7 +317,7 @@ void CC1101Driver::SpiWriteBurstReg(uint8_t addr, uint8_t const *buffer, uint8_t
     while (gpio_get_level(static_cast<gpio_num_t>(MISO_PIN)))
         ;
 
-    uint8_t data[1 + 8] = {};
+    uint8_t data[128] = {};
     data[0] = addr | WRITE_BURST;
     memcpy(&data[1], buffer, nbBytes);
     spi_transfer(ccSpi, data, nullptr, 1 + nbBytes);

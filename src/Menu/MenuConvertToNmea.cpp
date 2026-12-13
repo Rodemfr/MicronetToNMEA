@@ -105,15 +105,15 @@ struct MicronetTaskParameters
  */
 void MenuConvertToNmea()
 {
-    TaskHandle_t        i2cReaderTaskHandle    = nullptr;
-    TaskHandle_t        nmeaInReaderTaskHandle = nullptr;
-    TaskHandle_t        gnssReaderTaskHandle   = nullptr;
-    TaskHandle_t        micronetTaskHandle     = nullptr;
-    bool                exitNmeaLoop           = false;
-    MicronetMessageFifo txMessageFifo;
-    MicronetCodec       micronetCodec;
-    DataBridge          dataBridge(&micronetCodec);
-    MicronetSlaveDevice micronetDevice(&micronetCodec);
+    TaskHandle_t           i2cReaderTaskHandle    = nullptr;
+    TaskHandle_t           nmeaInReaderTaskHandle = nullptr;
+    TaskHandle_t           gnssReaderTaskHandle   = nullptr;
+    TaskHandle_t           micronetTaskHandle     = nullptr;
+    bool                   exitNmeaLoop           = false;
+    MicronetMessageFifo    txMessageFifo;
+    MicronetCodec          micronetCodec;
+    DataBridge             dataBridge(&micronetCodec);
+    MicronetSlaveDevice    micronetDevice(&micronetCodec);
     MicronetTaskParameters micronetTaskParameters = {&dataBridge, &micronetDevice, &txMessageFifo};
 
     // Check that we have been attached to a network
@@ -170,9 +170,16 @@ void MenuConvertToNmea()
     CONSOLE.printf("Press ESC key at any time to stop conversion and come back to menu.\r\n");
     CONSOLE.transmit();
 
+    static uint32_t lastPrintTime = 0;
+
     do
     {
         char c;
+        int bufferedChars = PLOTTER.available();
+        if (bufferedChars > 0)
+        {
+            printf("PA=%d\r\n", bufferedChars);
+        }
         while (PLOTTER.available() > 0)
         {
             c = PLOTTER.read();
@@ -201,6 +208,14 @@ void MenuConvertToNmea()
         dataBridge.UpdateDataValidity();
 
         vTaskDelay(pdMS_TO_TICKS(10));
+
+        uint32_t now = static_cast<uint32_t>(esp_timer_get_time());
+
+        if (now - lastPrintTime >= 1000000)
+        {
+            lastPrintTime = now;
+            gRfReceiver.PrintTxTimerStats();
+        }
 
     } while (!exitNmeaLoop);
 
@@ -301,7 +316,7 @@ void TaskGnssReader(void *pvParameters)
  */
 void TaskMicronet(void *pvParameters)
 {
-    MicronetTaskParameters *parameters = static_cast<MicronetTaskParameters *>(pvParameters);
+    MicronetTaskParameters *parameters    = static_cast<MicronetTaskParameters *>(pvParameters);
     MicronetCodec          *micronetCodec = parameters->dataBridge->GetMicronetCodec();
 
     while (true)
@@ -319,7 +334,6 @@ void TaskMicronet(void *pvParameters)
                 SaveCalibration(*micronetCodec);
             }
         }
-
     }
 }
 

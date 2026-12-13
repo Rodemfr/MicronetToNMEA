@@ -32,7 +32,7 @@ void BtMultiSPP::sppCallback(esp_spp_cb_event_t event, esp_spp_cb_param_t *param
 BtMultiSPP *BtMultiSPP::s_instance = nullptr;
 
 BtMultiSPP::BtMultiSPP(uint32_t maxConnections)
-    : maxConnections_(maxConnections), started_(false), receiveQueue_(xQueueCreate(256, sizeof(uint8_t))), transmitBufferLength_(0)
+    : maxConnections_(maxConnections), started_(false), receiveQueue_(xQueueCreate(2048, sizeof(uint8_t))), transmitBufferLength_(0)
 {
     s_instance = this;
 }
@@ -365,7 +365,11 @@ void BtMultiSPP::handleSppEvent(esp_spp_cb_event_t event, esp_spp_cb_param_t *pa
         {
             for (uint16_t index = 0; index < param->data_ind.len; ++index)
             {
-                (void)xQueueSend(receiveQueue_, &param->data_ind.data[index], 0);
+                if (xQueueSend(receiveQueue_, &param->data_ind.data[index], 0) == errQUEUE_FULL)
+                {
+                    // Queue is full, discard the remaining data
+                    break;
+                }
             }
         }
         break;

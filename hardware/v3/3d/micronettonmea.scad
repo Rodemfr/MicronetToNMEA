@@ -44,7 +44,7 @@ anty = 41; // y position of the antenna hole from south PCB border
 antz = 14; // z position of the antenna hole from PCB surface
 
 // Board pin definition
-ph = 4;     // Height
+ph = 3;     // Height
 pr = 2;     // Radius
 pshr = 0.9; // Screw hole radius
 module boardPin(x, y)
@@ -70,23 +70,30 @@ module screwPad()
 
 if (mainCaseEnable == true)
 {
-    // Bottom panel
-    cube([ pcbw + case_thickness * 2 + pcb_case_space * 2, pcbl + case_thickness * 2 + pcb_case_space * 2, case_thickness ]);
+    difference()
+    {
+        union()
+        {
+        // Bottom panel
+        cube([ pcbw + case_thickness * 2 + pcb_case_space * 2, pcbl + case_thickness * 2 + pcb_case_space * 2, case_thickness ]);
 
-    // Board pins
-    boardPin(case_thickness + pcb_case_space + 3, case_thickness + pcb_case_space + 3);
-    boardPin(case_thickness + pcb_case_space + pcbw - 3, case_thickness + pcb_case_space + 3);
-    boardPin(case_thickness + pcb_case_space + 14, case_thickness + pcb_case_space + pcbl - 3);
+        // Board pins
+        boardPin(case_thickness + pcb_case_space + 3, case_thickness + pcb_case_space + 3);
+        boardPin(case_thickness + pcb_case_space + pcbw - 3, case_thickness + pcb_case_space + 3);
+        boardPin(case_thickness + pcb_case_space + 14, case_thickness + pcb_case_space + pcbl - 3);
 
-    cube([ pcbw + case_thickness * 2 + pcb_case_space * 2, case_thickness, pcbt + ph + case_thickness], center = false);
-    translate([0, pcbl + case_thickness + pcb_case_space * 2, 0])
         cube([ pcbw + case_thickness * 2 + pcb_case_space * 2, case_thickness, pcbt + ph + case_thickness], center = false);
-    cube([ case_thickness, pcbl + case_thickness * 2 + pcb_case_space * 2, pcbt + ph + case_thickness], center = false);
-    translate([pcbw + case_thickness * 1 + pcb_case_space * 2, 0, 0]) {
-        difference() {
-            cube([ case_thickness, pcbl + case_thickness * 2 + pcb_case_space * 2, pcbt + ph + case_thickness], center = false);
-            translate([-epsilon, usb_y_pos - usb_width / 2 + case_thickness + pcb_case_space, pcbt + ph - 1 + case_thickness])
-                cube([ case_thickness + 2 * epsilon, usb_width, 1 + epsilon], center = false);
-        }
-    };
+        translate([0, pcbl + case_thickness + pcb_case_space * 2, 0])
+            cube([ pcbw + case_thickness * 2 + pcb_case_space * 2, case_thickness, pcbt + ph + case_thickness], center = false);
+        cube([ case_thickness, pcbl + case_thickness * 2 + pcb_case_space * 2, pcbt + ph + case_thickness], center = false);
+        translate([pcbw + case_thickness * 1 + pcb_case_space * 2, 0, 0]) {
+            difference() {
+                cube([ case_thickness, pcbl + case_thickness * 2 + pcb_case_space * 2, pcbt + ph + case_thickness], center = false);
+                translate([-epsilon, usb_y_pos - usb_width / 2 + case_thickness + pcb_case_space, pcbt + ph - 1 + case_thickness])
+                    cube([ case_thickness + 2 * epsilon, usb_width, 1 + epsilon], center = false);
+                }
+            };
+        };
+        cube (10, 10, 10);
+    }
 };
