@@ -342,18 +342,11 @@ void RfDriver::RestartReception()
 
 void RfDriver::Transmit(MicronetMessageFifo *txMessageFifo)
 {
-    int nbMessages = txMessageFifo->GetNbMessages();
-
     MicronetMessage_t *txMessage;
     while ((txMessage = txMessageFifo->Peek()) != nullptr)
     {
         Transmit(txMessage);
         txMessageFifo->DeleteMessage();
-    }
-
-    if (nbMessages > 0)
-    {
-        printf("TX : %d msgs\r\n", nbMessages);
     }
 }
 
@@ -657,17 +650,5 @@ void RfDriver::PrintTxTimerStats()
         uint32_t avgDelay = txTimerDelayAcc_us / txTimerDelayCout;
         printf("Tx timer delay stats: prog=%ld us, min=%ld us, max=%ld us, avg=%ld us, count=%ld\r\n", txProgDelay_us, txTimerDelayMin_us,
                txTimerDelayMax_us, avgDelay, txTimerDelayCout);
-        int32_t  nextIndex = nextTransmitIndex;
-        uint32_t now       = static_cast<uint32_t>(esp_timer_get_time());
-        printf("NI: %ld", nextIndex);
-        if (nextIndex >= 0)
-        {
-            int32_t delta_us = transmitList[nextIndex].startTime_us - now;
-            printf(" (%ld)\r\n", delta_us);
-        }
-        else
-        {
-            printf(" (-1)\r\n");
-        }
     }
 }

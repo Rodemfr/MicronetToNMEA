@@ -32,17 +32,25 @@ void BtMultiSPP::sppCallback(esp_spp_cb_event_t event, esp_spp_cb_param_t *param
 BtMultiSPP *BtMultiSPP::s_instance = nullptr;
 
 BtMultiSPP::BtMultiSPP(uint32_t maxConnections)
-    : maxConnections_(maxConnections), started_(false), receiveQueue_(xQueueCreate(2048, sizeof(uint8_t))), transmitBufferLength_(0)
+    : maxConnections_(maxConnections), started_(false), receiveBufferMutex_(xSemaphoreCreateMutex()),
+      receiveDataSemaphore_(xSemaphoreCreateBinary()), receiveBufferReadIndex_(0), receiveBufferWriteIndex_(0), receiveBufferCount_(0),
+      transmitBufferLength_(0)
 {
+    configASSERT(receiveBufferMutex_ != nullptr);
+    configASSERT(receiveDataSemaphore_ != nullptr);
     s_instance = this;
 }
 
 BtMultiSPP::~BtMultiSPP()
 {
     stop();
-    if (receiveQueue_ != nullptr)
+    if (receiveDataSemaphore_ != nullptr)
     {
-        vQueueDelete(receiveQueue_);
+        vSemaphoreDelete(receiveDataSemaphore_);
+    }
+    if (receiveBufferMutex_ != nullptr)
+    {
+        vSemaphoreDelete(receiveBufferMutex_);
     }
     s_instance = nullptr;
 }
@@ -237,28 +245,51 @@ void BtMultiSPP::transmit()
 
 int BtMultiSPP::available()
 {
-    if (receiveQueue_ == nullptr)
+    if (receiveBufferMutex_ == nullptr || xSemaphoreTake(receiveBufferMutex_, portMAX_DELAY) != pdTRUE)
     {
         return 0;
     }
 
-    return static_cast<int>(uxQueueMessagesWaiting(receiveQueue_));
+    const size_t count = receiveBufferCount_;
+    xSemaphoreGive(receiveBufferMutex_);
+    return static_cast<int>(count);
 }
 
 int BtMultiSPP::read()
 {
-    if (receiveQueue_ == nullptr)
+    if (receiveBufferMutex_ == nullptr || receiveDataSemaphore_ == nullptr)
     {
         return -1;
     }
 
-    uint8_t data;
-    if (xQueueReceive(receiveQueue_, &data, portMAX_DELAY) == pdTRUE)
+    while (true)
     {
-        return static_cast<int>(data);
-    }
+        if (xSemaphoreTake(receiveBufferMutex_, portMAX_DELAY) != pdTRUE)
+        {
+            return -1;
+        }
 
-    return -1;
+        if (receiveBufferCount_ > 0)
+        {
+            const uint8_t data = receiveBuffer_[receiveBufferReadIndex_];
+            receiveBufferReadIndex_ = (receiveBufferReadIndex_ + 1) % sizeof(receiveBuffer_);
+            --receiveBufferCount_;
+            const bool hasMoreData = receiveBufferCount_ > 0;
+            xSemaphoreGive(receiveBufferMutex_);
+
+            if (hasMoreData)
+            {
+                xSemaphoreGive(receiveDataSemaphore_);
+            }
+            return static_cast<int>(data);
+        }
+
+        xSemaphoreGive(receiveBufferMutex_);
+        if (xSemaphoreTake(receiveDataSemaphore_, portMAX_DELAY) != pdTRUE)
+        {
+            return -1;
+        }
+    }
 }
 
 uint32_t BtMultiSPP::getMaxConnections() const
@@ -360,16 +391,24 @@ void BtMultiSPP::handleSppEvent(esp_spp_cb_event_t event, esp_spp_cb_param_t *pa
     case ESP_SPP_UNINIT_EVT:
     case ESP_SPP_DISCOVERY_COMP_EVT:
     case ESP_SPP_CL_INIT_EVT:
+        break;
     case ESP_SPP_DATA_IND_EVT:
-        if (param != nullptr && receiveQueue_ != nullptr)
+        if (param != nullptr && param->data_ind.data != nullptr && receiveBufferMutex_ != nullptr &&
+            xSemaphoreTake(receiveBufferMutex_, 0) == pdTRUE)
         {
-            for (uint16_t index = 0; index < param->data_ind.len; ++index)
+            const size_t availableSpace = sizeof(receiveBuffer_) - receiveBufferCount_;
+            const size_t bytesToCopy   = std::min(static_cast<size_t>(param->data_ind.len), availableSpace);
+            const size_t firstChunk    = std::min(bytesToCopy, sizeof(receiveBuffer_) - receiveBufferWriteIndex_);
+
+            memcpy(receiveBuffer_ + receiveBufferWriteIndex_, param->data_ind.data, firstChunk);
+            memcpy(receiveBuffer_, param->data_ind.data + firstChunk, bytesToCopy - firstChunk);
+            receiveBufferWriteIndex_ = (receiveBufferWriteIndex_ + bytesToCopy) % sizeof(receiveBuffer_);
+            receiveBufferCount_ += bytesToCopy;
+            xSemaphoreGive(receiveBufferMutex_);
+
+            if (bytesToCopy > 0)
             {
-                if (xQueueSend(receiveQueue_, &param->data_ind.data[index], 0) == errQUEUE_FULL)
-                {
-                    // Queue is full, discard the remaining data
-                    break;
-                }
+                xSemaphoreGive(receiveDataSemaphore_);
             }
         }
         break;

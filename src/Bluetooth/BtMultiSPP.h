@@ -11,10 +11,11 @@ extern "C"
 #include "esp_gap_bt_api.h"
 #include "esp_spp_api.h"
 #include "freertos/FreeRTOS.h"
-#include "freertos/queue.h"
+#include "freertos/semphr.h"
 }
 
 #define SPP_TRANSMIT_BUFFER_SIZE 4096
+#define SPP_RECEIVE_BUFFER_SIZE  2048
 
 class BtMultiSPP
 {
@@ -47,7 +48,12 @@ class BtMultiSPP
     bool                  started_;
     std::string           deviceName_;
     std::vector<uint32_t> connectedClients_;
-    QueueHandle_t         receiveQueue_;
+    SemaphoreHandle_t     receiveBufferMutex_;
+    SemaphoreHandle_t     receiveDataSemaphore_;
+    uint8_t               receiveBuffer_[SPP_RECEIVE_BUFFER_SIZE];
+    size_t                receiveBufferReadIndex_;
+    size_t                receiveBufferWriteIndex_;
+    size_t                receiveBufferCount_;
     uint8_t               transmitBuffer[SPP_TRANSMIT_BUFFER_SIZE];
     uint8_t               temporaryBuffer[SPP_TRANSMIT_BUFFER_SIZE];
     size_t                transmitBufferLength_;

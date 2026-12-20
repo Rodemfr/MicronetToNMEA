@@ -175,11 +175,6 @@ void MenuConvertToNmea()
     do
     {
         char c;
-        int bufferedChars = PLOTTER.available();
-        if (bufferedChars > 0)
-        {
-            printf("PA=%d\r\n", bufferedChars);
-        }
         while (PLOTTER.available() > 0)
         {
             c = PLOTTER.read();
